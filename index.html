@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>比例ゲーム（x≤10, y≤20, 3問目はy≤50）</title>
+<style>
+body { font-family: sans-serif; text-align: center; margin: 40px; }
+.question { font-size: 20px; margin: 20px; white-space: pre-line; }
+.choice { 
+  display: block; margin: 10px auto; padding: 10px 0; width: 250px;
+  border: 1px solid #333; border-radius: 8px; cursor: pointer;
+  font-size: 18px;
+}
+.choice:hover { background: #f0f0f0; }
+.result { font-size: 18px; margin: 20px; }
+#nextBtn, #restartBtn { margin-top: 20px; padding: 10px 20px; font-size: 16px; }
+
+.frac-wrapper { display: inline-flex; flex-direction: column; justify-content: center; align-items: center; margin: 0 2px; }
+.frac { display: block; text-align: center; line-height: 1; }
+.top { border-bottom: 1px solid #000; }
+</style>
+</head>
+<body>
+<h1>y=ax² の式を求めよう！</h1>
+<div class="question" id="question"></div>
+<div id="choices"></div>
+<div class="result" id="result"></div>
+<button id="nextBtn" onclick="nextQuestion()" style="display:none;">次の問題</button>
+<button id="restartBtn" onclick="restartGame()" style="display:none;">もう一度遊ぶ</button>
+
+<script>
+let score = 0;
+let currentQ;
+let questionCount = 0;
+const totalQuestions = 5;
+
+// 最大公約数
+function gcd(a, b) { return b === 0 ? a : gcd(b, a % b); }
+
+function formatCoefficient(num, den) {
+  if (den === 1) {
+    if (num === 1) return "";
+    if (num === -1) return "-";
+    return num;
+  } else {
+    return `<span class="frac-wrapper"><span class="frac top">${num}</span><span class="frac">${den}</span></span>`;
+  }
+}
+
+// aを生成（yが指定上限以下になるよう制御）
+function randomCoefficient(x, questionNum, allowFraction) {
+  let yMax = 20;
+  if (questionNum === 2) yMax = 50; // 3問目はy最大50
+  if (!allowFraction) {
+    let maxA = Math.floor(yMax / (x*x));
+    if (maxA < 1) maxA = 1;
+    let a = Math.floor(Math.random() * maxA) + 1;
+    if (Math.random() < 0.5) a *= -1;
+    return {num: a, den: 1};
+  } else {
+    let den = Math.random() < 0.5 ? 2 : 3;
+    let maxNum = Math.floor(yMax * den / (x*x));
+    if (maxNum < 1) maxNum = 1;
+    let num = Math.floor(Math.random() * maxNum) + 1;
+    if (Math.random() < 0.5) num *= -1;
+    let g = gcd(Math.abs(num), den);
+    return {num: num / g, den: den / g};
+  }
+}
+
+function generateQuestion() {
+  let x = Math.floor(Math.random() * 10) + 1; // x=1~10
+  let allowFraction = (questionCount >= 3);
+  let coef = randomCoefficient(x, questionCount, allowFraction);
+  let a_num = coef.num, a_den = coef.den;
+
+  // yを分数で計算
+  let y_num = a_num * x * x;
+  let y_den = a_den;
+  let g = gcd(Math.abs(y_num), y_den);
+  y_num /= g;
+  y_den /= g;
+  let y_val = y_den === 1 ? y_num : `${y_num}/${y_den}`;
+
+  let aStr = formatCoefficient(a_num, a_den);
+  let correct = `y=${aStr}x²`;
+
+  let question = `yはxの2乗に比例し、x=${x}のとき、y=${y_val}です。\n` +
+                 `yをxの式で表しなさい。`;
+
+  let choices = new Set([correct]);
+  while (choices.size < 4) {
+    let wrongCoef = randomCoefficient(x, questionCount, allowFraction);
+    let g2 = gcd(Math.abs(wrongCoef.num), wrongCoef.den);
+    let wrongNum = wrongCoef.num / g2;
+    let wrongDen = wrongCoef.den / g2;
+    let wrongStr = formatCoefficient(wrongNum, wrongDen);
+    choices.add(`y=${wrongStr}x²`);
+  }
+
+  return {question, correct, choices: Array.from(choices).sort(() => Math.random() - 0.5)};
+}
+
+function showQuestion() {
+  currentQ = generateQuestion();
+  document.getElementById("question").textContent = `【第${questionCount+1}問】\n` + currentQ.question;
+
+  let choiceDiv = document.getElementById("choices");
+  choiceDiv.innerHTML = "";
+  currentQ.choices.forEach(c => {
+    let btn = document.createElement("button");
+    btn.className = "choice";
+    btn.innerHTML = c;
+    btn.onclick = () => checkAnswer(c);
+    choiceDiv.appendChild(btn);
+  });
+
+  document.getElementById("result").textContent = "";
+  document.getElementById("nextBtn").style.display = "none";
+}
+
+function checkAnswer(answer) {
+  let result = document.getElementById("result");
+  if (answer === currentQ.correct) {
+    result.textContent = "正解！🎉";
+    result.style.color = "green";
+    score++;
+  } else {
+    result.innerHTML = `不正解… 正解は ${currentQ.correct} です。`;
+    result.style.color = "red";
+  }
+
+  document.querySelectorAll(".choice").forEach(btn => btn.disabled = true);
+
+  questionCount++;
+  if (questionCount < totalQuestions) {
+    document.getElementById("nextBtn").style.display = "inline-block";
+  } else {
+    setTimeout(showScore, 1000);
+  }
+}
+
+function nextQuestion() { showQuestion(); }
+function showScore() {
+  document.getElementById("question").textContent = `終了！あなたのスコアは ${score}/${totalQuestions} です。`;
+  document.getElementById("choices").innerHTML = "";
+  document.getElementById("result").textContent = "";
+  document.getElementById("nextBtn").style.display = "none";
+  document.getElementById("restartBtn").style.display = "inline-block";
+}
+function restartGame() {
+  score = 0;
+  questionCount = 0;
+  document.getElementById("restartBtn").style.display = "none";
+  showQuestion();
+}
+
+showQuestion();
+</script>
+</body>
+</html>
